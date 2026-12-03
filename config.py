@@ -90,8 +90,8 @@ class Config:
     REMOVE_CAPTIONS: bool = os.getenv('REMOVE_CAPTIONS', 'false').lower() == 'true'
     REMOVE_LINKS: bool = os.getenv('REMOVE_LINKS', 'true').lower() == 'true'
     VIDEO_CAPTION: str = (
-        "Angalia video zaidi chombezo.online ,,,,, wakubwa.chombezo.online "
-        ",,,, wakubwa.chombezo.online ''' wakubwa.chombezo.online"
+        "Tazama video zaidi    chombezo.online    wakubwa.chombezo.online    "
+        "wakubwa.chombezo.online"
     )
     SCHEDULED_PROMO_TEXT: str = (
         "tazama video zaidi kupitia chombezo.online         "
