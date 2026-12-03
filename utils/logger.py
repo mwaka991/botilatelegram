@@ -52,6 +52,9 @@ logging.basicConfig(
     ]
 )
 
+# HTTPX logs request URLs at INFO, and Telegram bot URLs contain the bot token.
+logging.getLogger('httpx').setLevel(logging.WARNING)
+
 # Get logger instance
 logger = logging.getLogger('ChannelBot')
 

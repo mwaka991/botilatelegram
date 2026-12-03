@@ -48,6 +48,22 @@ def parse_channel_list(raw_channel_list: str) -> list:
     return channels
 
 
+def normalize_share_link(raw_share_link: str) -> str:
+    """Normalize the configured public channel or website link for Telegram."""
+    share_link = (raw_share_link or '').strip()
+    if not share_link:
+        return ''
+
+    if share_link.startswith(('https://', 'http://', 'tg://')):
+        return share_link
+    if share_link.startswith('t.me/'):
+        return f"https://{share_link}"
+    if share_link.startswith('@'):
+        return f"https://t.me/{share_link[1:]}"
+
+    return f"https://{share_link}"
+
+
 # ============================================
 # Bot Configuration Class
 # ============================================
@@ -63,7 +79,7 @@ class Config:
     OWNER_USER_ID: int = int(os.getenv('OWNER_USER_ID', '0') or '0')
     CHANNELS: list = parse_channel_list(os.getenv('CHANNELS', ''))
     CHANNEL_USERNAME: str = os.getenv('CHANNEL_USERNAME', '').strip()
-    SHARE_LINK: str = os.getenv('SHARE_LINK', '')
+    SHARE_LINK: str = normalize_share_link(os.getenv('SHARE_LINK', ''))
     
     # --- Optional Settings ---
     ENVIRONMENT: str = os.getenv('ENVIRONMENT', 'production')
@@ -78,9 +94,13 @@ class Config:
         ",,,, wakubwa.chombezo.online ''' wakubwa.chombezo.online"
     )
     SCHEDULED_PROMO_TEXT: str = (
-        "tazama video zaidi kupitia chombezo.online                          "
-        ",,, wakubwa.chombezo.online ,,, wakubwa.chombezo.online   "
-        ",,,, wakubwa.chombezo.online  \"\"\"'"
+        "tazama video zaidi kupitia chombezo.online         "
+        "wakubwa.chombezo.online                                "
+        "wakubwa.chombezo.online"
+    )
+    SCHEDULED_PROMO_PHOTO_PATHS: tuple[Path, ...] = (
+        BASE_DIR / "WhatsApp Image 2026-12-03 at 12.18.30 (1).jpeg",
+        BASE_DIR / "WhatsApp Image 2026-12-03 at 12.18.30.jpeg",
     )
     
     # ============================================
@@ -113,6 +133,17 @@ class Config:
         
         if missing:
             print(f"❌ ERROR: Missing required configuration: {', '.join(missing)}")
+            return False
+
+        missing_photos = [
+            path.name for path in cls.SCHEDULED_PROMO_PHOTO_PATHS
+            if not path.is_file()
+        ]
+        if missing_photos:
+            print(
+                "❌ ERROR: Scheduled promotion image files not found: "
+                f"{', '.join(missing_photos)}"
+            )
             return False
         
         return True
@@ -220,7 +251,7 @@ Feel free to join and stay updated!
 """
     
     # Unauthorized access message
-    UNAUTHORIZED = "Join channel: https://t.me/chombezo"
+    UNAUTHORIZED = "Join channel: https://wakubwa.chombezo.online"
     
     # Rate limit message
     RATE_LIMITED = """

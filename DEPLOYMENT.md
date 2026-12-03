@@ -45,6 +45,8 @@ In the Render dashboard, add these environment variables:
 
 **Required:**
 - `BOT_TOKEN` - Your Telegram bot token from @BotFather
+- `OWNER_USER_ID` - Your numeric Telegram user ID
+- `CHANNELS` - Comma-separated channel and group IDs
 - `SHARE_LINK` - Your channel URL (e.g., `https://t.me/yourchannel`)
 
 **Optional (defaults provided):**
@@ -55,6 +57,10 @@ In the Render dashboard, add these environment variables:
 - `LOG_LEVEL` - Set to `INFO` for normal operations (default: `INFO`)
 
 **Important**: DO NOT commit sensitive variables to git. Always set them in Render's environment variables dashboard.
+
+The two scheduled-promotion JPEG files must also be present in the repository root. The bot checks for them at startup.
+
+Run only one polling instance for a bot token. Stop any local copy before enabling the Render worker, or Telegram will return `409 Conflict` for `getUpdates`.
 
 ### Step 4: Deploy
 
@@ -90,6 +96,7 @@ In the Render dashboard, add these environment variables:
 - **Auto-restart**: If the bot crashes, Render automatically restarts it
 - **Logging**: All logs are written to stdout and appear in Render's **Logs** tab
 - **No File Storage**: Log files are not persisted (they only appear in the **Logs** dashboard)
+- The blueprint uses a free plan; use an always-on paid worker for reliable production availability.
 
 ### Bot Features on Render
 

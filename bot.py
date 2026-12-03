@@ -13,11 +13,11 @@ Version: 1.0.0
 """
 
 import asyncio
-import signal
 import sys
+from contextlib import ExitStack
 from pathlib import Path
 
-from telegram import Update
+from telegram import InputMediaPhoto, Update
 from telegram.ext import (
     Application,
     CommandHandler,
@@ -36,6 +36,7 @@ from handlers import (
     start_command,
     help_command,
     channel_command,
+    my_id_command,
     handle_text,
     handle_photo,
     handle_video,
@@ -58,7 +59,7 @@ from middleware import AntiSpamMiddleware
 # ============================================
 
 application: Application = None
-PROMO_INTERVAL_SECONDS = 4 * 60 * 60
+PROMO_INTERVAL_SECONDS = 9 * 60 * 60
 
 
 # ============================================
@@ -94,29 +95,34 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
 
 async def send_scheduled_promo(context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Send the promotional text to every configured channel."""
+    """Send the scheduled promotional image album to every target chat."""
+    caption = f"{Config.SCHEDULED_PROMO_TEXT.strip()}\n\n{Config.SHARE_LINK}"
+
     for channel_id in Config.get_target_channels():
         try:
-            await context.bot.send_message(
-                chat_id=channel_id,
-                text=Config.SCHEDULED_PROMO_TEXT,
+            with ExitStack() as files:
+                media = [
+                    InputMediaPhoto(
+                        media=files.enter_context(photo_path.open('rb')),
+                        caption=caption if index == 0 else None,
+                    )
+                    for index, photo_path in enumerate(
+                        Config.SCHEDULED_PROMO_PHOTO_PATHS
+                    )
+                ]
+                await context.bot.send_media_group(
+                    chat_id=channel_id,
+                    media=media,
+                )
+            log_event(
+                'scheduled_promo_sent',
+                f"Promotional image album and caption sent to {channel_id}",
             )
-            log_event('scheduled_promo_sent', f"Promotional text sent to {channel_id}")
         except Exception as e:
             log_error(
-                f"Failed to send scheduled promotional text to channel {channel_id}",
+                f"Failed to send scheduled promotional album to {channel_id}",
                 exception=e,
             )
-
-
-# ============================================
-# Shutdown Handler
-# ============================================
-
-def signal_handler(signum, frame):
-    """Handle shutdown signals gracefully."""
-    log_shutdown()
-    sys.exit(0)
 
 
 # ============================================
@@ -147,7 +153,7 @@ def setup_bot() -> Application:
         send_scheduled_promo,
         interval=PROMO_INTERVAL_SECONDS,
         first=PROMO_INTERVAL_SECONDS,
-        name='four_hour_channel_promo',
+        name='nine_hour_channel_promo',
     )
 
     # Initialize anti-spam middleware in bot data
@@ -165,6 +171,9 @@ def setup_bot() -> Application:
     
     # /channel command - Channel promotion
     app.add_handler(CommandHandler('channel', channel_command))
+
+    # Diagnostic command to verify Telegram ID and owner configuration
+    app.add_handler(CommandHandler('id', my_id_command))
     
     # ============================================
     # Register Message Handlers (Owner Only)
@@ -245,34 +254,32 @@ async def main() -> None:
     """
     global application
     
-    # Set up signal handlers for graceful shutdown
-    signal.signal(signal.SIGINT, signal_handler)
-    signal.signal(signal.SIGTERM, signal_handler)
-    
     # Setup bot
     application = setup_bot()
     
-    # Get bot info for startup log
+    # Keep the application in its lifecycle context while polling.
     async with application:
-        bot = application.bot
-        bot_info = await bot.get_me()
+        bot_info = await application.bot.get_me()
         log_startup(bot_info.username)
-    
-    # Start the bot
-    print("\n🚀 Starting bot...")
-    print("   Press Ctrl+C to stop\n")
-    
-    # Run the bot until Ctrl+C is pressed
-    await application.initialize()
-    await application.start()
-    await application.updater.start_polling(
-        drop_pending_updates=True,
-        allowed_updates=Update.ALL_TYPES
-    )
-    
-    # Keep running until interrupted
-    while True:
-        await asyncio.sleep(1)
+
+        print("\n🚀 Starting bot...")
+        print("   Press Ctrl+C to stop\n")
+
+        await application.start()
+        try:
+            await application.updater.start_polling(
+                drop_pending_updates=True,
+                allowed_updates=Update.ALL_TYPES
+            )
+
+            # Keep running until interrupted
+            while True:
+                await asyncio.sleep(1)
+        finally:
+            if application.updater.running:
+                await application.updater.stop()
+            if application.running:
+                await application.stop()
 
 
 # ============================================

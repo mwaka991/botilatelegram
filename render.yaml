@@ -8,10 +8,12 @@ services:
     startCommand: python bot.py
     envVars:
       - key: BOT_TOKEN
-        scope: run
+        sync: false
+      - key: OWNER_USER_ID
+        sync: false
+      - key: CHANNELS
         sync: false
       - key: SHARE_LINK
-        scope: run
         sync: false
       - key: REMOVE_LINKS
         value: "true"
