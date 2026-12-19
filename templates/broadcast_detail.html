@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ broadcast.title }}{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Broadcast report</p><h1>{{ broadcast.title }}</h1></div></header>
+<section class="panel"><p><strong>Status:</strong> <span class="badge {{ broadcast.status }}">{{ broadcast.status }}</span></p><p><strong>Type:</strong> {{ broadcast.broadcast_type }}</p><p><strong>Message:</strong></p><pre>{{ broadcast.message_text or "(media only)" }}</pre>
+<form method="post" action="/broadcast/{{ broadcast.id }}/retry"><input type="hidden" name="csrf" value="{{ token }}"><button>Retry failed deliveries</button></form></section>
+<section class="panel"><h2>Delivery results</h2><table><thead><tr><th>Channel</th><th>Status</th><th>Telegram message ID</th><th>Attempts</th><th>Error</th><th>Sent at</th></tr></thead><tbody>
+{% for d in deliveries %}<tr><td>{{ d.channel.title or d.channel.telegram_chat_id }}</td><td><span class="badge {{ d.delivery_status }}">{{ d.delivery_status }}</span></td><td>{{ d.telegram_message_id or "-" }}</td><td>{{ d.attempts }}</td><td>{{ d.error_message or "-" }}</td><td>{{ d.sent_at or "-" }}</td></tr>{% else %}<tr><td colspan="6" class="empty">No delivery records.</td></tr>{% endfor %}
+</tbody></table></section>
+{% endblock %}

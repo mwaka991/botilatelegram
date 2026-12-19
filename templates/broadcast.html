@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Create Broadcast{% endblock %}
+{% block content %}
+<header class="page-header"><h1>Create broadcast</h1></header>
+<form class="panel broadcast-form" method="post" action="/broadcast" enctype="multipart/form-data">
+<input type="hidden" name="csrf" value="{{ token }}">
+<label>Title<input name="title" required></label>
+<label>Message<textarea name="message_text" rows="8"></textarea></label>
+<label>Formatting<select name="parse_mode"><option>HTML</option><option>MarkdownV2</option><option value="">None</option></select></label>
+<label>Media (image, video, PDF)<input type="file" name="media" accept="image/jpeg,image/png,image/webp,video/mp4,application/pdf"></label>
+<fieldset><legend>Recipients</legend>
+<label><input type="radio" name="target" value="all" checked> All active channels</label>
+<label><input type="radio" name="target" value="specific"> Selected channels</label>
+<div class="channel-picker">{% for c in channels %}<label class="check"><input type="checkbox" value="{{ c.id }}" onchange="syncChannels(this)"> {{ c.title or c.telegram_chat_id }}</label>{% endfor %}</div>
+</fieldset>
+<input type="hidden" name="channel_ids" id="selected-channels" value="">
+<label>Mode<select name="broadcast_type" id="broadcast-type"><option value="immediate">Send now</option><option value="scheduled">Scheduled</option><option value="recurring">Recurring</option></select></label>
+<label id="scheduled-label">Scheduled date and time (UTC)<input type="datetime-local" name="scheduled_at"></label>
+<label id="recurrence-label">Recurrence<select name="recurrence_rule"><option value="">None</option><option value="hourly">Hourly</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="4h">Every 4 hours</option></select></label>
+<label id="recurrence-end-label">Optional end date (UTC)<input type="datetime-local" name="recurrence_end_at"></label>
+<button type="submit">Create broadcast</button>
+</form>
+<script>
+function syncChannels(input){const values=[...document.querySelectorAll('.channel-picker input:checked')].map(i=>i.value);document.getElementById('selected-channels').value=values.join(',')}
+</script>
+{% endblock %}

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Channel Manager{% endblock %}</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand">Channel Manager</div>
+    <nav>
+      <a href="/">Overview</a>
+      <a href="/channels">Channels & Groups</a>
+      <a href="/broadcast">Broadcast</a>
+      <a href="/history">Broadcast History</a>
+      <a href="/settings">Settings</a>
+    </nav>
+    <form method="post" action="/logout" class="logout">
+      <input type="hidden" name="csrf" value="{{ token }}">
+      <button type="submit">Logout</button>
+    </form>
+  </aside>
+  <main>{% block content %}{% endblock %}</main>
+</body>
+</html>

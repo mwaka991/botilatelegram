@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in</title><link rel="stylesheet" href="/static/style.css"></head>
+<body class="login-page">
+  <form class="login-card" method="post" action="/login">
+    <h1>Channel Manager</h1>
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <label>Username<input name="username" autocomplete="username" required></label>
+    <label>Password<input type="password" name="password" autocomplete="current-password" required></label>
+    <button type="submit">Sign in</button>
+  </form>
+</body>
+</html>

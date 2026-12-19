@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Channels & Groups{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Destinations</p><h1>Channels & Groups</h1></div></header>
+<section class="grid-two">
+<form class="panel" method="post" action="/channels">
+  <h2>Add channel or group</h2><p class="hint">Only the Telegram chat ID is required. Other details are optional.</p>
+  <input type="hidden" name="csrf" value="{{ token }}">
+  <label>Telegram chat ID <span class="required">required</span><input name="telegram_chat_id" required placeholder="-1001234567890"></label>
+  <label>Name (optional)<input name="title"></label>
+  <label>Username (optional)<input name="username" placeholder="@channel"></label>
+  <label>Type (optional)<select name="chat_type"><option>channel</option><option>supergroup</option><option>group</option></select></label>
+  <label>Description (optional)<textarea name="description"></textarea></label>
+  <input type="hidden" name="is_active" value="false">
+  <label class="check"><input type="checkbox" name="is_active" value="true" checked> Active</label>
+  <button type="submit">Add destination</button>
+</form>
+<section class="panel wide">
+<table><thead><tr><th>Name</th><th>Telegram ID</th><th>Username</th><th>Type</th><th>Connection</th><th>Active</th><th>Actions</th></tr></thead>
+<tbody>{% for c in channels %}
+<tr><td>{{ c.title or "-" }}</td><td><code>{{ c.telegram_chat_id }}</code></td><td>{{ c.username or "-" }}</td><td>{{ c.chat_type }}</td>
+<td><span class="badge {{ c.connection_status }}">{{ c.connection_status }}</span><small>{{ c.last_error or "" }}</small></td>
+<td>{{ "Yes" if c.is_active else "No" }}</td><td class="actions">
+<form method="post" action="/channels/{{ c.id }}/test"><input type="hidden" name="csrf" value="{{ token }}"><button>Test</button></form>
+<form method="post" action="/channels/{{ c.id }}/toggle"><input type="hidden" name="csrf" value="{{ token }}"><button>{{ "Deactivate" if c.is_active else "Activate" }}</button></form>
+<form method="post" action="/channels/{{ c.id }}/delete" onsubmit="return confirm('Delete this destination?')"><input type="hidden" name="csrf" value="{{ token }}"><button class="danger">Delete</button></form>
+</td></tr>{% else %}<tr><td colspan="7" class="empty">No channels configured.</td></tr>{% endfor %}</tbody></table>
+</section></section>
+{% endblock %}

@@ -16,7 +16,10 @@ from dotenv import load_dotenv
 # Get the directory where this script is located
 BASE_DIR = Path(__file__).parent.absolute()
 
-# Load .env file if it exists
+# Load local secrets first, then the tracked defaults.
+local_env_path = BASE_DIR / '.env.local'
+if local_env_path.exists():
+    load_dotenv(local_env_path)
 env_path = BASE_DIR / '.env'
 if env_path.exists():
     load_dotenv(env_path)
@@ -156,6 +159,26 @@ class Config:
         Returns:
             list: List of channel IDs or usernames to post to
         """
+        try:
+            from database import SessionLocal
+            from models import Channel
+            db = SessionLocal()
+            try:
+                values = [
+                    int(c.telegram_chat_id) if str(c.telegram_chat_id).lstrip("-").isdigit()
+                    else c.telegram_chat_id
+                    for c in db.query(Channel).filter(
+                        Channel.is_active.is_(True),
+                        Channel.connection_status != "bot_removed",
+                    ).all()
+                ]
+                if values:
+                    return values
+            finally:
+                db.close()
+        except Exception:
+            pass
+
         channels = cls.CHANNELS.copy()
         if cls.CHANNEL_USERNAME and cls.CHANNEL_USERNAME not in channels:
             channels.append(cls.CHANNEL_USERNAME)

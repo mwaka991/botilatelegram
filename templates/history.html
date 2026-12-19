@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Broadcast History{% endblock %}
+{% block content %}
+<header class="page-header"><h1>Broadcast History</h1><a class="button" href="/broadcast">New broadcast</a></header>
+<form class="filters" method="get" action="/history">
+<select name="status"><option value="">All statuses</option>{% for s in ["pending","sending","scheduled","paused","completed","failed","cancelled"] %}<option value="{{ s }}" {{ "selected" if filters.status==s else "" }}>{{ s }}</option>{% endfor %}</select>
+<select name="broadcast_type"><option value="">All types</option>{% for t in ["immediate","scheduled","recurring"] %}<option value="{{ t }}" {{ "selected" if filters.broadcast_type==t else "" }}>{{ t }}</option>{% endfor %}</select>
+<button>Filter</button></form>
+<section class="panel"><table><thead><tr><th>Title</th><th>Type</th><th>Recipients</th><th>Status</th><th>Created</th><th>Scheduled</th><th>Actions</th></tr></thead>
+<tbody>{% for b in broadcasts %}{% set successful=b.deliveries|selectattr("delivery_status","equalto","success")|list|length %}{% set failed=b.deliveries|selectattr("delivery_status","equalto","failed")|list|length %}
+<tr><td><a href="/broadcast/{{ b.id }}">{{ b.title }}</a></td><td>{{ b.broadcast_type }}</td><td>{{ successful }} success / {{ failed }} failed</td><td><span class="badge {{ b.status }}">{{ b.status }}</span></td><td>{{ b.created_at }}</td><td>{{ b.next_run_at or b.scheduled_at or "-" }}</td>
+<td class="actions">{% if b.status in ["scheduled","paused"] %}<form method="post" action="/broadcast/{{ b.id }}/cancel"><input type="hidden" name="csrf" value="{{ token }}"><button>Cancel</button></form>{% if b.status=="paused" %}<form method="post" action="/broadcast/{{ b.id }}/resume"><input type="hidden" name="csrf" value="{{ token }}"><button>Resume</button></form>{% else %}<form method="post" action="/broadcast/{{ b.id }}/pause"><input type="hidden" name="csrf" value="{{ token }}"><button>Pause</button></form>{% endif %}{% endif %}</td></tr>
+{% else %}<tr><td colspan="7" class="empty">No broadcast history.</td></tr>{% endfor %}</tbody></table></section>
+{% endblock %}

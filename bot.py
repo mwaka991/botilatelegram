@@ -49,6 +49,7 @@ from handlers import (
 # Import utilities
 from utils import get_logger, log_startup, log_shutdown, log_error
 from utils.logger import log_event
+from utils.health import record_service_heartbeat
 
 # Import middleware
 from middleware import AntiSpamMiddleware
@@ -125,6 +126,10 @@ async def send_scheduled_promo(context: ContextTypes.DEFAULT_TYPE) -> None:
             )
 
 
+async def update_bot_heartbeat(context: ContextTypes.DEFAULT_TYPE) -> None:
+    record_service_heartbeat("bot", "running")
+
+
 # ============================================
 # Bot Setup
 # ============================================
@@ -154,6 +159,12 @@ def setup_bot() -> Application:
         interval=PROMO_INTERVAL_SECONDS,
         first=PROMO_INTERVAL_SECONDS,
         name='nine_hour_channel_promo',
+    )
+    job_queue.run_repeating(
+        update_bot_heartbeat,
+        interval=15,
+        first=15,
+        name='bot_health_heartbeat',
     )
 
     # Initialize anti-spam middleware in bot data
@@ -253,33 +264,35 @@ async def main() -> None:
     Sets up and runs the bot application.
     """
     global application
-    
-    # Setup bot
-    application = setup_bot()
-    
-    # Keep the application in its lifecycle context while polling.
-    async with application:
-        bot_info = await application.bot.get_me()
-        log_startup(bot_info.username)
+    record_service_heartbeat("bot", "starting")
+    try:
+        application = setup_bot()
 
-        print("\n🚀 Starting bot...")
-        print("   Press Ctrl+C to stop\n")
+        async with application:
+            bot_info = await application.bot.get_me()
+            record_service_heartbeat("bot", "running", f"@{bot_info.username}")
+            log_startup(bot_info.username)
 
-        await application.start()
-        try:
-            await application.updater.start_polling(
-                drop_pending_updates=True,
-                allowed_updates=Update.ALL_TYPES
-            )
+            print("\n🚀 Starting bot...")
+            print("   Press Ctrl+C to stop\n")
 
-            # Keep running until interrupted
-            while True:
-                await asyncio.sleep(1)
-        finally:
-            if application.updater.running:
-                await application.updater.stop()
-            if application.running:
-                await application.stop()
+            await application.start()
+            try:
+                await application.updater.start_polling(
+                    drop_pending_updates=True,
+                    allowed_updates=Update.ALL_TYPES
+                )
+                while True:
+                    await asyncio.sleep(1)
+            finally:
+                if application.updater.running:
+                    await application.updater.stop()
+                if application.running:
+                    await application.stop()
+                record_service_heartbeat("bot", "stopped")
+    except Exception:
+        record_service_heartbeat("bot", "error")
+        raise
 
 
 # ============================================

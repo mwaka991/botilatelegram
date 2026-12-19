@@ -110,6 +110,23 @@ async def handle_bot_added(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     chat_id = chat.id
     chat_title = chat.title or "this group"
     chat_type = chat.type
+    try:
+        from database import SessionLocal
+        from models import Channel
+        db = SessionLocal()
+        try:
+            channel = db.query(Channel).filter(Channel.telegram_chat_id == str(chat_id)).first()
+            if channel:
+                channel.title = chat_title
+                channel.chat_type = chat_type
+                channel.connection_status = "accessible"
+                channel.is_active = True
+                channel.last_error = None
+                db.commit()
+        finally:
+            db.close()
+    except Exception:
+        pass
     
     # Log the event
     log_channel_link_shared(
@@ -167,6 +184,20 @@ async def handle_bot_removed(update: Update, context: ContextTypes.DEFAULT_TYPE)
     chat = update.effective_chat
     chat_id = chat.id
     chat_title = chat.title or "Unknown"
+    try:
+        from database import SessionLocal
+        from models import Channel
+        db = SessionLocal()
+        try:
+            channel = db.query(Channel).filter(Channel.telegram_chat_id == str(chat_id)).first()
+            if channel:
+                channel.connection_status = "bot_removed"
+                channel.last_error = "The bot was removed from the chat"
+                db.commit()
+        finally:
+            db.close()
+    except Exception:
+        pass
     
     # Log the removal
     from utils.logger import log_event
