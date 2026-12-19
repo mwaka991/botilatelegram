@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block content %}
+<header class="page-header"><h1>Settings</h1></header>
+<section class="grid-two"><form class="panel" method="post" action="/settings">
+<input type="hidden" name="csrf" value="{{ token }}">
+<label>Default broadcast target<select name="default_target"><option value="all">All active channels</option></select></label>
+<label>Default timezone<input name="timezone_name" value="{{ settings.get('timezone','UTC') }}"></label>
+<label>Message formatting<select name="formatting_mode"><option {{ "selected" if settings.get('formatting_mode','HTML')=='HTML' else "" }}>HTML</option><option {{ "selected" if settings.get('formatting_mode')=='MarkdownV2' else "" }}>MarkdownV2</option></select></label>
+<label>Sending interval (seconds)<input name="sending_interval" type="number" min="1" value="{{ settings.get('sending_interval','1') }}"></label>
+<button>Save settings</button>
+</form><section class="panel"><h2>System status</h2>
+<p>Telegram bot: <span class="badge {{ 'accessible' if bot_configured else 'bot_removed' }}">{{ 'Configured' if bot_configured else 'Missing BOT_TOKEN' }}</span></p>
+<p>Media storage: <code>{{ media_dir }}</code></p>
+<p>Scheduler: Database-backed worker</p>
+</section></section>
+{% endblock %}

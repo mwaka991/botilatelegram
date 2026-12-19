@@ -1,10 +1,12 @@
-# 📋 Environment Variables Reference
+# Environment Variables Reference
 
-This guide explains all environment variables used by the Telegram Channel Bot for Render deployment.
+This guide covers the Telegram bot, web dashboard, and broadcast worker.
+For VPS deployments, store secrets in `/etc/telegram-channel-bot.env`.
+Never commit `.env` or `.env.local`.
 
 ## Required Variables
 
-These MUST be set in Render for the bot to work:
+These must be configured for the Telegram bot to run:
 
 ### BOT_TOKEN
 - **Description**: Telegram Bot API token from @BotFather
@@ -17,6 +19,11 @@ These MUST be set in Render for the bot to work:
 ```
 BOT_TOKEN=your_bot_token_here
 ```
+
+### OWNER_USER_ID
+- **Description**: Telegram user ID allowed to distribute posts through the bot inbox
+- **Required**: YES
+- **Scope**: Keep private
 
 ### SHARE_LINK
 - **Description**: URL to your Telegram channel for promotion
@@ -167,8 +174,11 @@ The bot validates required settings on startup:
 
 This error means:
 - `BOT_TOKEN` is missing or empty
-- `OWNER_USER_ID` is not configured (hardcoded in config.py)
-- `CHANNELS` list is empty
+- `OWNER_USER_ID` is not configured
+- There are no active destinations in the database or legacy `CHANNELS` configuration
+
+Destinations are managed in the database. `CHANNELS` and `CHANNEL_USERNAME`
+remain supported only as compatibility fallbacks.
 
 ## Troubleshooting Variables
 
@@ -195,6 +205,7 @@ This error means:
 | Variable | Required | Default | Scope | Example |
 |----------|----------|---------|-------|---------|
 | BOT_TOKEN | YES | - | Secret | `123456:ABC...` |
+| OWNER_USER_ID | YES | - | Private | `123456789` |
 | SHARE_LINK | YES | - | Public | `https://t.me/mychannel` |
 | ENVIRONMENT | NO | production | Public | `production` |
 | LOG_LEVEL | NO | INFO | Public | `INFO` |
@@ -208,3 +219,22 @@ For more information, see:
 - [DEPLOYMENT.md](./DEPLOYMENT.md) - Full deployment guide
 - [RENDER_CHECKLIST.md](./RENDER_CHECKLIST.md) - Pre-deployment checklist
 - [.env.example](./.env.example) - Example configuration
+
+## Web Dashboard and Worker Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `SESSION_SECRET` | YES | Long random secret used to sign dashboard sessions |
+| `ADMIN_USERNAME` | YES on first setup | Initial administrator username |
+| `ADMIN_PASSWORD` | YES on first setup | Initial administrator password |
+| `DATA_DIR` | NO | Persistent directory for SQLite and application data |
+| `DATABASE_URL` | NO | SQLAlchemy database URL; defaults to SQLite under `DATA_DIR` |
+| `MEDIA_DIR` | NO | Persistent directory for uploaded media |
+| `COOKIE_SECURE` | NO | Set `true` behind HTTPS |
+| `SENDING_INTERVAL_SECONDS` | NO | Delay between Telegram deliveries, default `1` |
+| `WORKER_POLL_SECONDS` | NO | Database worker polling interval, default `2` |
+| `DEFAULT_FORMATTING` | NO | Telegram formatting mode, default `HTML` |
+
+For the production VPS procedure—including domain, HTTPS, persistent storage,
+the 28-ID additive import, service verification, backups, and rollback—see
+[VPS_DEPLOYMENT.md](./VPS_DEPLOYMENT.md).

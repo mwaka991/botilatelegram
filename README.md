@@ -1,10 +1,25 @@
-# 🤖 Telegram Channel Bot
+# 🤖 Telegram Channel Management Platform
 
-A production-ready Telegram bot that automatically posts content from the owner to a channel, with channel promotion features and anti-spam protection.
+An existing Telegram polling bot extended with a protected web dashboard,
+database-backed destinations, broadcast scheduling, and a persistent worker.
+The bot remains the single Telegram integration; the dashboard and worker use
+the same token and SQLite database.
+
+## Production deployment
+
+Follow the step-by-step [VPS production deployment guide](VPS_DEPLOYMENT.md)
+to configure the domain, HTTPS, secrets, persistent storage, all three systemd
+services, backups, and rollback. The current 28 destination IDs are preserved
+in `deploy/initial_channels.json` and can be imported idempotently with
+`deploy/import_channels.py`. The importer never removes or overwrites existing
+destination records.
 
 ## ✨ Features
 
 - 📨 **Auto-Posting**: Send content to the bot inbox and it automatically posts to your channel
+- 🖥️ **Administration Dashboard**: Manage channels and broadcasts from a login-protected web interface
+- 🗃️ **Database Destinations**: Add and remove channel IDs without editing source files
+- ⏱️ **Persistent Broadcasts**: Queue immediate, scheduled, and recurring broadcasts using the worker
 - 📸 **Media Support**: Handles text, photos, videos, and documents
 - ⏰ **Scheduled Promotion**: Sends both configured promotional images with text and link to every target chat every 9 hours
 - 🔒 **Owner-Only Access**: Only the bot owner can post content

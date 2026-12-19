@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Overview{% endblock %}
+{% block content %}
+<header class="page-header"><div><p class="eyebrow">Administration</p><h1>Overview</h1></div></header>
+<section class="panel service-health">
+  <div class="health-heading"><h2>Service health</h2><button type="button" onclick="refreshHealth()">Refresh</button></div>
+  <div class="health-grid">
+    <article><span>Bot polling</span><strong id="bot-health" class="badge {{ service_status.bot.state }}">{{ service_status.bot.state }}</strong><small id="bot-seen">{{ service_status.bot.last_seen or "No heartbeat received" }}</small></article>
+    <article><span>Telegram API</span><strong id="telegram-health" class="badge">Checking</strong><small>Live Bot API connectivity check</small></article>
+    <article><span>Broadcast worker</span><strong id="worker-health" class="badge {{ service_status.worker.state }}">{{ service_status.worker.state }}</strong><small id="worker-seen">{{ service_status.worker.last_seen or "No heartbeat received" }}</small></article>
+  </div>
+</section>
+<section class="cards">
+  <article><span>Total channels</span><strong>{{ stats.total_channels }}</strong></article>
+  <article><span>Active channels</span><strong>{{ stats.active_channels }}</strong></article>
+  <article><span>Inactive channels</span><strong>{{ stats.inactive_channels }}</strong></article>
+  <article><span>Channel errors</span><strong>{{ stats.channel_errors }}</strong></article>
+  <article><span>Total broadcasts</span><strong>{{ stats.total_broadcasts }}</strong></article>
+  <article><span>Successful deliveries</span><strong>{{ stats.successful }}</strong></article>
+  <article><span>Failed deliveries</span><strong>{{ stats.failed }}</strong></article>
+  <article><span>Scheduled</span><strong>{{ stats.scheduled }}</strong></article>
+</section>
+<section class="panel"><h2>Recent broadcasts</h2>
+  {% if recent %}
+  <table><thead><tr><th>Title</th><th>Type</th><th>Status</th><th>Created</th></tr></thead><tbody>
+  {% for item in recent %}<tr><td><a href="/broadcast/{{ item.id }}">{{ item.title }}</a></td><td>{{ item.broadcast_type }}</td><td><span class="badge {{ item.status }}">{{ item.status }}</span></td><td>{{ item.created_at }}</td></tr>{% endfor %}
+  </tbody></table>
+  {% else %}<p class="empty">No broadcasts yet.</p>{% endif %}
+</section>
+<script>
+async function refreshHealth() {
+  const response = await fetch('/api/status', {credentials: 'same-origin'});
+  if (!response.ok) return;
+  const data = await response.json();
+  for (const [name, value] of [['bot', data.bot], ['worker', data.worker]]) {
+    const badge = document.getElementById(name + '-health');
+    badge.textContent = value.state;
+    badge.className = 'badge ' + value.state;
+    document.getElementById(name + '-seen').textContent = value.last_seen || 'No heartbeat received';
+  }
+  const telegram = document.getElementById('telegram-health');
+  telegram.textContent = data.telegram_api;
+  telegram.className = 'badge ' + data.telegram_api;
+}
+refreshHealth();
+setInterval(refreshHealth, 15000);
+</script>
+{% endblock %}
