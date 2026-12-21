@@ -15,6 +15,7 @@ from telegram.ext import ContextTypes
 
 from config import Config, Messages
 from utils.logger import log_error
+from utils.execution import telegram_call_if_enabled
 
 
 # ============================================
@@ -143,15 +144,15 @@ def spam_protected(handler_func):
             
             # Send rate limit message
             if update.message:
-                await update.message.reply_text(
+                await telegram_call_if_enabled(lambda: update.message.reply_text(
                     Messages.RATE_LIMITED + f"\n\n⏳ Try again in {remaining} seconds.",
                     parse_mode='HTML'
-                )
+                ))
             elif update.callback_query:
-                await update.callback_query.answer(
+                await telegram_call_if_enabled(lambda: update.callback_query.answer(
                     f"Rate limited. Try again in {remaining} seconds.",
                     show_alert=True
-                )
+                ))
             
             return  # Stop processing
         
@@ -181,12 +182,14 @@ def owner_only(handler_func):
         if not user_id or not Config.is_owner(user_id):
             # Send unauthorized message
             if update.message:
-                await update.message.reply_text(Messages.UNAUTHORIZED)
+                await telegram_call_if_enabled(
+                    lambda: update.message.reply_text(Messages.UNAUTHORIZED)
+                )
             elif update.callback_query:
-                await update.callback_query.answer(
+                await telegram_call_if_enabled(lambda: update.callback_query.answer(
                     Messages.UNAUTHORIZED,
                     show_alert=True
-                )
+                ))
             
             log_error("Unauthorized access attempt", user_id)
             return  # Stop processing

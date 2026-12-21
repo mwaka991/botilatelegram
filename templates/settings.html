@@ -8,6 +8,11 @@
 <label>Default timezone<input name="timezone_name" value="{{ settings.get('timezone','UTC') }}"></label>
 <label>Message formatting<select name="formatting_mode"><option {{ "selected" if settings.get('formatting_mode','HTML')=='HTML' else "" }}>HTML</option><option {{ "selected" if settings.get('formatting_mode')=='MarkdownV2' else "" }}>MarkdownV2</option></select></label>
 <label>Sending interval (seconds)<input name="sending_interval" type="number" min="1" value="{{ settings.get('sending_interval','1') }}"></label>
+<label>Missed one-time broadcasts
+<select name="missed_one_time_policy">
+<option value="skip" {{ "selected" if settings.get('missed_one_time_policy','skip')=='skip' else "" }}>Mark missed for review (recommended)</option>
+<option value="send_once" {{ "selected" if settings.get('missed_one_time_policy')=='send_once' else "" }}>Send once after bot resumes</option>
+</select></label>
 <button>Save settings</button>
 </form><section class="panel"><h2>System status</h2>
 <p>Telegram bot: <span class="badge {{ 'accessible' if bot_configured else 'bot_removed' }}">{{ 'Configured' if bot_configured else 'Missing BOT_TOKEN' }}</span></p>

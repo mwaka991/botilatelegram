@@ -2,6 +2,7 @@
 Description=Telegram Channel Management Web Dashboard
 Wants=network-online.target
 After=network-online.target
+Before=telegram-channel-bot.service telegram-channel-worker.service
 
 [Service]
 Type=simple

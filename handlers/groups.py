@@ -12,6 +12,7 @@ from telegram.ext import ContextTypes
 from config import Config
 from utils.logger import log_channel_link_shared
 from utils.keyboards import get_join_channel_keyboard, format_group_welcome
+from utils.execution import telegram_call_if_enabled
 
 
 # ============================================
@@ -55,13 +56,13 @@ async def handle_new_chat_member(update: Update, context: ContextTypes.DEFAULT_T
     
     # Send welcome message to the group
     try:
-        await context.bot.send_message(
+        await telegram_call_if_enabled(lambda: context.bot.send_message(
             chat_id=chat_id,
             text=format_group_welcome(),
             parse_mode='HTML',
             reply_markup=get_join_channel_keyboard(),
             disable_web_page_preview=True
-        )
+        ))
     except Exception as e:
         # Bot might not have permission to send messages
         from utils.logger import log_error
@@ -137,13 +138,13 @@ async def handle_bot_added(update: Update, context: ContextTypes.DEFAULT_TYPE) -
     
     # Send welcome message
     try:
-        await context.bot.send_message(
+        await telegram_call_if_enabled(lambda: context.bot.send_message(
             chat_id=chat_id,
             text=format_group_welcome(),
             parse_mode='HTML',
             reply_markup=get_join_channel_keyboard(),
             disable_web_page_preview=True
-        )
+        ))
     except Exception as e:
         from utils.logger import log_error
         log_error(

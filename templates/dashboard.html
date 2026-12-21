@@ -2,6 +2,36 @@
 {% block title %}Overview{% endblock %}
 {% block content %}
 <header class="page-header"><div><p class="eyebrow">Administration</p><h1>Overview</h1></div></header>
+<section class="panel master-control {{ 'enabled' if bot_control.enabled else 'disabled' }}">
+  <div class="master-control-heading">
+    <div>
+      <p class="eyebrow">Global execution control</p>
+      <h2>Bot control</h2>
+      <strong id="master-state" class="badge {{ 'running' if bot_control.enabled else 'stopped' }}">
+        {{ 'RUNNING' if bot_control.enabled else 'STOPPED' }}
+      </strong>
+    </div>
+    <label class="switch-control" for="master-switch">
+      <span>OFF</span>
+      <input id="master-switch" type="checkbox" role="switch"
+             aria-label="Turn the global bot on or off"
+             {{ 'checked' if bot_control.enabled else '' }}>
+      <span class="switch-slider"></span>
+      <span>ON</span>
+    </label>
+  </div>
+  <p id="master-notice" class="master-notice">
+    {{ 'BOT IS RUNNING. Normal distribution and scheduled operations are active.'
+       if bot_control.enabled else
+       'BOT IS CURRENTLY STOPPED. All automated distribution, scheduled broadcasts, and background sending operations are suspended.' }}
+  </p>
+  <p class="master-audit">
+    Last status change: <span id="master-changed">{{ bot_control.updated_at or "Not recorded" }}</span>
+    by <span id="master-actor">{{ bot_control.updated_by }}</span>
+  </p>
+  <input type="hidden" id="master-csrf" value="{{ token }}">
+  <div id="master-error" class="error-message" role="alert" hidden></div>
+</section>
 <section class="panel service-health">
   <div class="health-heading"><h2>Service health</h2><button type="button" onclick="refreshHealth()">Refresh</button></div>
   <div class="health-grid">
@@ -41,7 +71,56 @@ async function refreshHealth() {
   const telegram = document.getElementById('telegram-health');
   telegram.textContent = data.telegram_api;
   telegram.className = 'badge ' + data.telegram_api;
+  updateMasterControl(data.bot_control);
 }
+function updateMasterControl(control) {
+  const enabled = control.enabled;
+  document.getElementById('master-switch').checked = enabled;
+  const badge = document.getElementById('master-state');
+  badge.textContent = enabled ? 'RUNNING' : 'STOPPED';
+  badge.className = 'badge ' + (enabled ? 'running' : 'stopped');
+  const panel = document.querySelector('.master-control');
+  panel.classList.toggle('enabled', enabled);
+  panel.classList.toggle('disabled', !enabled);
+  document.getElementById('master-notice').textContent = enabled
+    ? 'BOT IS RUNNING. Normal distribution and scheduled operations are active.'
+    : 'BOT IS CURRENTLY STOPPED. All automated distribution, scheduled broadcasts, and background sending operations are suspended.';
+  document.getElementById('master-changed').textContent = control.updated_at || 'Not recorded';
+  document.getElementById('master-actor').textContent = control.updated_by || 'system';
+}
+document.getElementById('master-switch').addEventListener('change', async (event) => {
+  const toggle = event.currentTarget;
+  const desired = toggle.checked;
+  const prompt = desired
+    ? 'Turn the bot ON and resume eligible scheduled operations?'
+    : 'Turn the bot OFF globally? All automated Telegram sends will be suspended.';
+  if (!window.confirm(prompt)) {
+    toggle.checked = !desired;
+    return;
+  }
+  toggle.checked = !desired;
+  const error = document.getElementById('master-error');
+  error.hidden = true;
+  toggle.disabled = true;
+  try {
+    const body = new FormData();
+    body.set('enabled', String(desired));
+    body.set('csrf', document.getElementById('master-csrf').value);
+    const response = await fetch('/api/bot-control', {
+      method: 'POST', body, credentials: 'same-origin',
+    });
+    const result = await response.json();
+    if (!response.ok) throw new Error(result.detail || 'Could not change global bot state');
+    updateMasterControl(result);
+    await refreshHealth();
+  } catch (failure) {
+    error.textContent = failure.message || 'Could not change global bot state';
+    error.hidden = false;
+    await refreshHealth();
+  } finally {
+    toggle.disabled = false;
+  }
+});
 refreshHealth();
 setInterval(refreshHealth, 15000);
 </script>

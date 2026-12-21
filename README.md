@@ -18,6 +18,7 @@ destination records.
 
 - 📨 **Auto-Posting**: Send content to the bot inbox and it automatically posts to your channel
 - 🖥️ **Administration Dashboard**: Manage channels and broadcasts from a login-protected web interface
+- ⏻ **Global Bot Control**: Stop all Telegram sends from the dashboard and resume eligible work without restarting services
 - 🗃️ **Database Destinations**: Add and remove channel IDs without editing source files
 - ⏱️ **Persistent Broadcasts**: Queue immediate, scheduled, and recurring broadcasts using the worker
 - 📸 **Media Support**: Handles text, photos, videos, and documents

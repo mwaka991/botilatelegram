@@ -148,6 +148,13 @@ Only one worker instance can hold the data-directory lock. The dashboard
 Overview reports bot polling heartbeat, Telegram API connectivity, and worker
 heartbeat. A missing/stale bot heartbeat means polling is not running.
 
+The Overview **Bot control** switch is backed by the shared database. OFF
+persists across restarts, stops polling, prevents workers from claiming jobs,
+and blocks each Telegram send at dispatch. Turning it ON resumes eligible work.
+Missed one-time broadcasts default to `missed` for review rather than sending
+in a burst; this policy can be changed in Settings. Recurring jobs skip missed
+occurrences and continue at their next scheduled time.
+
 ## 6. Put the dashboard on your domain with HTTPS
 
 Create `/etc/nginx/sites-available/telegram-channel-dashboard` and replace

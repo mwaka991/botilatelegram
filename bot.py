@@ -50,6 +50,10 @@ from handlers import (
 from utils import get_logger, log_startup, log_shutdown, log_error
 from utils.logger import log_event
 from utils.health import record_service_heartbeat
+from utils.execution import (
+    BotDisabledError, bot_is_enabled, execute_telegram_call,
+    initialize_execution_control, telegram_call_if_enabled, bot_enabled_handler,
+)
 
 # Import middleware
 from middleware import AntiSpamMiddleware
@@ -87,10 +91,10 @@ async def error_handler(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     # Try to notify user if possible
     if update and update.effective_message:
         try:
-            await update.effective_message.reply_text(
+            await telegram_call_if_enabled(lambda: update.effective_message.reply_text(
                 Messages.ERROR,
                 parse_mode='HTML'
-            )
+            ))
         except Exception:
             pass  # Ignore errors in error handler
 
@@ -111,14 +115,16 @@ async def send_scheduled_promo(context: ContextTypes.DEFAULT_TYPE) -> None:
                         Config.SCHEDULED_PROMO_PHOTO_PATHS
                     )
                 ]
-                await context.bot.send_media_group(
+                await execute_telegram_call(lambda: context.bot.send_media_group(
                     chat_id=channel_id,
                     media=media,
-                )
+                ))
             log_event(
                 'scheduled_promo_sent',
                 f"Promotional image album and caption sent to {channel_id}",
             )
+        except BotDisabledError:
+            return
         except Exception as e:
             log_error(
                 f"Failed to send scheduled promotional album to {channel_id}",
@@ -127,7 +133,10 @@ async def send_scheduled_promo(context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 async def update_bot_heartbeat(context: ContextTypes.DEFAULT_TYPE) -> None:
-    record_service_heartbeat("bot", "running")
+    if bot_is_enabled():
+        record_service_heartbeat("bot", "running")
+    else:
+        record_service_heartbeat("bot", "paused", "Global bot switch is OFF")
 
 
 # ============================================
@@ -175,16 +184,16 @@ def setup_bot() -> Application:
     # ============================================
     
     # /start command - Welcome message
-    app.add_handler(CommandHandler('start', start_command))
+    app.add_handler(CommandHandler('start', bot_enabled_handler(start_command)))
     
     # /help command - Help instructions
-    app.add_handler(CommandHandler('help', help_command))
+    app.add_handler(CommandHandler('help', bot_enabled_handler(help_command)))
     
     # /channel command - Channel promotion
-    app.add_handler(CommandHandler('channel', channel_command))
+    app.add_handler(CommandHandler('channel', bot_enabled_handler(channel_command)))
 
     # Diagnostic command to verify Telegram ID and owner configuration
-    app.add_handler(CommandHandler('id', my_id_command))
+    app.add_handler(CommandHandler('id', bot_enabled_handler(my_id_command)))
     
     # ============================================
     # Register Message Handlers (Owner Only)
@@ -194,7 +203,7 @@ def setup_bot() -> Application:
     app.add_handler(
         MessageHandler(
             filters.TEXT & ~filters.COMMAND & filters.ChatType.PRIVATE,
-            handle_text
+            bot_enabled_handler(handle_text)
         )
     )
     
@@ -202,7 +211,7 @@ def setup_bot() -> Application:
     app.add_handler(
         MessageHandler(
             filters.PHOTO & filters.ChatType.PRIVATE,
-            handle_photo
+            bot_enabled_handler(handle_photo)
         )
     )
     
@@ -210,7 +219,7 @@ def setup_bot() -> Application:
     app.add_handler(
         MessageHandler(
             filters.VIDEO & filters.ChatType.PRIVATE,
-            handle_video
+            bot_enabled_handler(handle_video)
         )
     )
     
@@ -218,7 +227,7 @@ def setup_bot() -> Application:
     app.add_handler(
         MessageHandler(
             filters.Document.ALL & filters.ChatType.PRIVATE,
-            handle_document
+            bot_enabled_handler(handle_document)
         )
     )
     
@@ -230,20 +239,22 @@ def setup_bot() -> Application:
     app.add_handler(
         MessageHandler(
             filters.StatusUpdate.NEW_CHAT_MEMBERS,
-            handle_new_chat_member
+            bot_enabled_handler(handle_new_chat_member)
         )
     )
     
     # Track chat member updates (bot added/removed)
     app.add_handler(
-        ChatMemberHandler(handle_bot_added, ChatMemberHandler.MY_CHAT_MEMBER)
+        ChatMemberHandler(
+            bot_enabled_handler(handle_bot_added), ChatMemberHandler.MY_CHAT_MEMBER
+        )
     )
     
     # ============================================
     # Register Callback Handler
     # ============================================
     
-    app.add_handler(CallbackQueryHandler(handle_callback_query))
+    app.add_handler(CallbackQueryHandler(bot_enabled_handler(handle_callback_query)))
     
     # ============================================
     # Register Error Handler
@@ -264,6 +275,7 @@ async def main() -> None:
     Sets up and runs the bot application.
     """
     global application
+    initialize_execution_control()
     record_service_heartbeat("bot", "starting")
     try:
         application = setup_bot()
@@ -277,15 +289,26 @@ async def main() -> None:
             print("   Press Ctrl+C to stop\n")
 
             await application.start()
+            polling = False
+            if not bot_is_enabled():
+                record_service_heartbeat("bot", "paused", "Global bot switch is OFF")
             try:
-                await application.updater.start_polling(
-                    drop_pending_updates=True,
-                    allowed_updates=Update.ALL_TYPES
-                )
                 while True:
-                    await asyncio.sleep(1)
+                    enabled = bot_is_enabled()
+                    if enabled and not polling:
+                        await application.updater.start_polling(
+                            drop_pending_updates=True,
+                            allowed_updates=Update.ALL_TYPES
+                        )
+                        polling = True
+                        record_service_heartbeat("bot", "running", f"@{bot_info.username}")
+                    elif not enabled and polling:
+                        await application.updater.stop()
+                        polling = False
+                        record_service_heartbeat("bot", "paused", "Global bot switch is OFF")
+                    await asyncio.sleep(0.5)
             finally:
-                if application.updater.running:
+                if polling and application.updater.running:
                     await application.updater.stop()
                 if application.running:
                     await application.stop()

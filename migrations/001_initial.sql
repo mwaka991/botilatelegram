@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS broadcasts (
     recurrence_end_at DATETIME,
     next_run_at DATETIME,
     last_run_at DATETIME,
+    resume_current_run BOOLEAN NOT NULL DEFAULT 0,
     created_at DATETIME,
     updated_at DATETIME
 );
@@ -49,7 +50,7 @@ CREATE TABLE IF NOT EXISTS broadcast_recipients (
 
 CREATE TABLE IF NOT EXISTS delivery_logs (
     id INTEGER PRIMARY KEY,
-    broadcast_id INTEGER NOT NOT NULL REFERENCES broadcasts(id) ON DELETE CASCADE,
+    broadcast_id INTEGER NOT NULL REFERENCES broadcasts(id) ON DELETE CASCADE,
     channel_id INTEGER NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
     delivery_status VARCHAR(30) NOT NULL DEFAULT 'pending',
     telegram_message_id VARCHAR(100),
@@ -70,3 +71,16 @@ CREATE TABLE IF NOT EXISTS service_heartbeats (
     details TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_delivery_status ON delivery_logs(delivery_status);
+CREATE TABLE IF NOT EXISTS bot_control_state (
+    id INTEGER PRIMARY KEY,
+    enabled BOOLEAN NOT NULL DEFAULT 1,
+    updated_at DATETIME NOT NULL,
+    updated_by VARCHAR(150) NOT NULL DEFAULT 'system'
+);
+CREATE TABLE IF NOT EXISTS bot_control_audit (
+    id INTEGER PRIMARY KEY,
+    administrator VARCHAR(150) NOT NULL,
+    previous_state BOOLEAN NOT NULL,
+    new_state BOOLEAN NOT NULL,
+    changed_at DATETIME NOT NULL
+);
