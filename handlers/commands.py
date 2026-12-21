@@ -18,6 +18,7 @@ from utils.keyboards import (
     format_channel_promo
 )
 from middleware.antispam import spam_protected
+from utils.execution import telegram_call_if_enabled
 
 
 # ============================================
@@ -44,12 +45,12 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
     welcome_text = format_welcome_message()
     
     # Send welcome message with join channel button
-    await update.message.reply_text(
+    await telegram_call_if_enabled(lambda: update.message.reply_text(
         welcome_text,
         parse_mode='HTML',
         reply_markup=get_join_channel_keyboard(),
         disable_web_page_preview=True
-    )
+    ))
     
     # Log the interaction
     log_channel_link_shared(user_id, 'private')
@@ -69,12 +70,12 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         update: Telegram update object
         context: Bot context object
     """
-    await update.message.reply_text(
+    await telegram_call_if_enabled(lambda: update.message.reply_text(
         Messages.HELP,
         parse_mode='HTML',
         reply_markup=get_join_channel_keyboard(),
         disable_web_page_preview=True
-    )
+    ))
 
 
 # ============================================
@@ -97,12 +98,12 @@ async def channel_command(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     user_id = update.effective_user.id
     
     # Send channel promotion
-    await update.message.reply_text(
+    await telegram_call_if_enabled(lambda: update.message.reply_text(
         format_channel_promo(),
         parse_mode='HTML',
         reply_markup=get_join_channel_keyboard(),
         disable_web_page_preview=True
-    )
+    ))
     
     # Log the link share
     log_channel_link_shared(user_id, 'private')
@@ -116,8 +117,8 @@ async def my_id_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     user_id = update.effective_user.id
     is_owner = Config.is_owner(user_id)
-    await update.message.reply_text(
+    await telegram_call_if_enabled(lambda: update.message.reply_text(
         f"🆔 Your Telegram ID: <code>{user_id}</code>\n"
         f"🔐 Owner access: {'enabled' if is_owner else 'disabled'}",
         parse_mode='HTML',
-    )
+    ))

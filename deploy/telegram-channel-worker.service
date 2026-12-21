@@ -1,7 +1,7 @@
 [Unit]
 Description=Telegram Channel Broadcast Worker
 Wants=network-online.target
-After=network-online.target
+After=network-online.target telegram-channel-web.service
 
 [Service]
 Type=simple

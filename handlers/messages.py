@@ -22,6 +22,7 @@ from utils.logger import (
 )
 from utils.text_utils import remove_links
 from middleware.antispam import owner_only
+from utils.execution import BotDisabledError, bot_is_enabled, execute_telegram_call, telegram_call_if_enabled
 
 
 # ============================================
@@ -53,12 +54,12 @@ async def post_content_to_single_channel(
             if Config.REMOVE_LINKS:
                 text_content = remove_links(text_content)
             
-            await context.bot.send_message(
+            await execute_telegram_call(lambda: context.bot.send_message(
                 chat_id=channel_id,
                 text=text_content,
                 parse_mode='HTML' if message.text_html else None,
                 disable_web_page_preview=False,
-            )
+            ))
 
         elif content_type == 'photo':
             if not message.photo:
@@ -74,20 +75,20 @@ async def post_content_to_single_channel(
             else:
                 caption = None
 
-            await context.bot.send_photo(
+            await execute_telegram_call(lambda: context.bot.send_photo(
                 chat_id=channel_id,
                 photo=photo.file_id,
                 caption=caption,
                 parse_mode='HTML' if caption and message.caption_html else None,
-            )
+            ))
 
         elif content_type == 'video':
-            await context.bot.send_video(
+            await execute_telegram_call(lambda: context.bot.send_video(
                 chat_id=channel_id,
                 video=message.video.file_id,
                 caption=Config.VIDEO_CAPTION,
                 supports_streaming=True,
-            )
+            ))
 
         elif content_type == 'document':
             # Remove links from caption if enabled
@@ -99,12 +100,12 @@ async def post_content_to_single_channel(
             else:
                 caption = None
 
-            await context.bot.send_document(
+            await execute_telegram_call(lambda: context.bot.send_document(
                 chat_id=channel_id,
                 document=message.document.file_id,
                 caption=caption,
                 parse_mode='HTML' if caption and message.caption_html else None,
-            )
+            ))
 
         else:
             log_error(f"Unknown content type: {content_type}", None)
@@ -112,6 +113,8 @@ async def post_content_to_single_channel(
 
         return True
 
+    except BotDisabledError:
+        return False
     except Exception as e:
         log_error(
             f"Failed to post {content_type} to channel {channel_id}",
@@ -149,6 +152,8 @@ async def post_to_all_channels(
 
     target_channels = Config.get_target_channels()
     for channel_id in target_channels:
+        if not bot_is_enabled():
+            return
         success = await post_content_to_single_channel(
             context, content_type, channel_id, message
         )
@@ -159,17 +164,19 @@ async def post_to_all_channels(
             failed_channels.append(str(channel_id))
 
     # Send summary to admin
+    if not bot_is_enabled():
+        return
     if failed_channels:
-        await message.reply_text(
+        await telegram_call_if_enabled(lambda: message.reply_text(
             f"✅ Posted to {success_count}/{len(target_channels)} channels\n"
             f"❌ Failed: {', '.join(failed_channels)}",
             parse_mode='HTML',
-        )
+        ))
     else:
-        await message.reply_text(
+        await telegram_call_if_enabled(lambda: message.reply_text(
             Messages.POST_SUCCESS,
             parse_mode='HTML',
-        )
+        ))
 
 
 # ============================================

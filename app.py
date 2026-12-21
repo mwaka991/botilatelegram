@@ -18,7 +18,12 @@ from database import engine, SessionLocal
 from database import get_db
 import models
 from models import User, Channel, Broadcast, BroadcastRecipient, DeliveryLog, Setting, ServiceHeartbeat
+from models import BotControlState, BotControlAudit
 from telegram_service import get_chat, classify_telegram_error, check_telegram_api
+from utils.execution import (
+    initialize_execution_control, lock_control_state, read_control_state,
+    bot_is_enabled,
+)
 
 
 BASE_DIR = Path(__file__).resolve().parent
@@ -32,6 +37,7 @@ if len(SECRET_KEY) < 32 or "replace_with" in SECRET_KEY.lower():
     raise RuntimeError("Set SESSION_SECRET to a random value of at least 32 characters")
 
 models.Base.metadata.create_all(engine)
+initialize_execution_control()
 password_hasher = PasswordHasher()
 signer = TimestampSigner(SECRET_KEY)
 
@@ -192,6 +198,7 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
         "bot": read_service_status(db, "bot"),
         "worker": read_service_status(db, "worker"),
     }
+    control_state = read_control_state(db)
     token = csrf_token(request)
     response = templates.TemplateResponse("dashboard.html", {
         "request": request,
@@ -208,6 +215,11 @@ async def dashboard(request: Request, db: Session = Depends(get_db)):
         },
         "recent": broadcasts[-10:][::-1],
         "service_status": service_status,
+        "bot_control": {
+            "enabled": control_state.enabled,
+            "updated_at": control_state.updated_at,
+            "updated_by": control_state.updated_by,
+        },
     })
     response.set_cookie("csrf", token, httponly=True, samesite="lax")
     return response
@@ -232,11 +244,160 @@ def read_service_status(db: Session, service_name: str):
 async def api_status(request: Request, db: Session = Depends(get_db)):
     if not session_user(request):
         return JSONResponse({"error": "Authentication required"}, status_code=401)
+    control = read_control_state(db)
     return {
         "bot": read_service_status(db, "bot"),
         "worker": read_service_status(db, "worker"),
         "telegram_api": await check_telegram_api(),
+        "bot_control": {
+            "enabled": control.enabled,
+            "updated_at": control.updated_at.isoformat() if control.updated_at else None,
+            "updated_by": control.updated_by,
+        },
     }
+
+
+@app.post("/api/bot-control")
+async def update_bot_control(
+    request: Request,
+    enabled: str = Form(...),
+    csrf: str = Form(...),
+    db: Session = Depends(get_db),
+):
+    admin = session_user(request)
+    if not admin:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    if admin.role != "admin":
+        raise HTTPException(status_code=403, detail="Administrator permission required")
+    check_csrf(request, csrf)
+    if enabled not in {"true", "false"}:
+        raise HTTPException(status_code=400, detail="Invalid bot state")
+
+    desired = enabled == "true"
+    try:
+        control = lock_control_state(db)
+        if control is None:
+            raise HTTPException(status_code=503, detail="Bot control state is unavailable")
+        previous = control.enabled
+        now = datetime.now(timezone.utc)
+        control.enabled = desired
+        control.updated_at = now
+        control.updated_by = admin.username
+        db.add(BotControlAudit(
+            administrator=admin.username,
+            previous_state=previous,
+            new_state=desired,
+            changed_at=now,
+        ))
+
+        if previous and not desired:
+            for broadcast in db.query(Broadcast).filter(
+                Broadcast.status.in_(("sending", "pending"))
+            ).all():
+                was_sending = broadcast.status == "sending"
+                broadcast.status = "paused_global"
+                if was_sending:
+                    broadcast.resume_current_run = True
+        elif not previous and desired:
+            resume_global_jobs(db, now)
+
+        db.commit()
+        return {
+            "enabled": control.enabled,
+            "updated_at": control.updated_at.isoformat(),
+            "updated_by": control.updated_by,
+        }
+    except Exception:
+        db.rollback()
+        raise
+
+
+def recurrence_delta(rule):
+    rule = (rule or "").strip().lower()
+    if rule == "hourly":
+        return timedelta(hours=1)
+    if rule == "daily":
+        return timedelta(days=1)
+    if rule == "weekly":
+        return timedelta(days=7)
+    if rule.endswith("h") and rule[:-1].isdigit():
+        return timedelta(hours=int(rule[:-1]))
+    if rule.endswith("hours") and rule[:-5].strip().isdigit():
+        return timedelta(hours=int(rule[:-5].strip()))
+    if rule.endswith("m") and rule[:-1].isdigit():
+        return timedelta(minutes=int(rule[:-1]))
+    return timedelta(hours=1)
+
+
+def next_occurrence_after(run_at, interval, now):
+    if run_at is None or interval.total_seconds() <= 0:
+        return now + interval
+    run_at = _utc_datetime(run_at)
+    if run_at > now:
+        return run_at
+    skipped = int((now - run_at).total_seconds() // interval.total_seconds()) + 1
+    return run_at + skipped * interval
+
+
+def resume_global_jobs(db, now):
+    setting = db.get(Setting, "missed_one_time_policy")
+    missed_policy = setting.value if setting else "skip"
+    pending = db.query(Broadcast).filter(Broadcast.status == "paused_global").all()
+    for broadcast in pending:
+        if broadcast.broadcast_type == "immediate":
+            if broadcast.resume_current_run or missed_policy == "send_once":
+                broadcast.status = "pending"
+            else:
+                broadcast.status = "missed"
+        elif broadcast.broadcast_type == "recurring":
+            if broadcast.recurrence_end_at and _utc_datetime(broadcast.recurrence_end_at) <= now:
+                broadcast.status = "completed"
+                broadcast.next_run_at = None
+            else:
+                if not broadcast.resume_current_run:
+                    broadcast.next_run_at = next_occurrence_after(
+                        broadcast.next_run_at, recurrence_delta(broadcast.recurrence_rule), now
+                    )
+                broadcast.status = "pending" if broadcast.resume_current_run else "scheduled"
+        elif broadcast.resume_current_run:
+            broadcast.status = "pending"
+        elif broadcast.next_run_at and _utc_datetime(broadcast.next_run_at) <= now:
+            if missed_policy == "send_once":
+                broadcast.next_run_at = now
+                broadcast.status = "scheduled"
+            else:
+                broadcast.status = "missed"
+                broadcast.next_run_at = None
+        else:
+            broadcast.status = "scheduled"
+
+    for broadcast in db.query(Broadcast).filter(
+        Broadcast.status == "scheduled",
+        Broadcast.broadcast_type == "scheduled",
+        Broadcast.next_run_at <= now,
+    ).all():
+        if missed_policy == "send_once":
+            broadcast.next_run_at = now
+        else:
+            broadcast.status = "missed"
+            broadcast.next_run_at = None
+
+    for broadcast in db.query(Broadcast).filter(
+        Broadcast.status == "scheduled",
+        Broadcast.broadcast_type == "recurring",
+        Broadcast.next_run_at <= now,
+    ).all():
+        if broadcast.recurrence_end_at and _utc_datetime(broadcast.recurrence_end_at) <= now:
+            broadcast.status = "completed"
+            broadcast.next_run_at = None
+        else:
+            broadcast.next_run_at = next_occurrence_after(
+                broadcast.next_run_at, recurrence_delta(broadcast.recurrence_rule), now
+            )
+
+
+def _utc_datetime(value):
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value
 
 
 @app.get("/channels", response_class=HTMLResponse)
@@ -369,6 +530,8 @@ async def create_broadcast(
 ):
     require_admin(request)
     check_csrf(request, csrf)
+    if not bot_is_enabled():
+        raise HTTPException(status_code=409, detail="Bot is OFF; new broadcasts are disabled")
     if not title.strip():
         raise HTTPException(status_code=400, detail="Title is required")
     if not message_text.strip() and media is None:
@@ -431,6 +594,13 @@ async def create_broadcast(
     else:
         status = "pending"
         next_run = None
+
+    control = lock_control_state(db)
+    if control is None or not control.enabled:
+        db.rollback()
+        if media_path:
+            Path(media_path).unlink(missing_ok=True)
+        raise HTTPException(status_code=409, detail="Bot is OFF; new broadcasts are disabled")
 
     broadcast = Broadcast(
         title=title.strip(), message_text=message_text or None,
@@ -507,11 +677,15 @@ async def cancel_broadcast(request: Request, broadcast_id: int, csrf: str = Form
 async def retry_broadcast(request: Request, broadcast_id: int, csrf: str = Form(...),
                           db: Session = Depends(get_db)):
     require_admin(request); check_csrf(request, csrf)
+    control = lock_control_state(db)
+    if not control or not control.enabled:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Bot is OFF; retries are disabled")
     broadcast = db.get(Broadcast, broadcast_id)
     if broadcast:
         for delivery in db.query(DeliveryLog).filter(
             DeliveryLog.broadcast_id == broadcast_id,
-            DeliveryLog.delivery_status != "success",
+            DeliveryLog.delivery_status == "failed",
         ).all():
             delivery.delivery_status = "pending"
             delivery.error_message = None
@@ -571,14 +745,18 @@ async def save_settings(request: Request,
                         timezone_name: str = Form("UTC"),
                         formatting_mode: str = Form("HTML"),
                         sending_interval: str = Form("1"),
+                        missed_one_time_policy: str = Form("skip"),
                         csrf: str = Form(...),
                         db: Session = Depends(get_db)):
     require_admin(request); check_csrf(request, csrf)
+    if missed_one_time_policy not in {"skip", "send_once"}:
+        raise HTTPException(status_code=400, detail="Invalid missed-broadcast policy")
     values = {
         "default_target": default_target,
         "timezone": timezone_name,
         "formatting_mode": formatting_mode,
         "sending_interval": sending_interval,
+        "missed_one_time_policy": missed_one_time_policy,
     }
     for key, value in values.items():
         setting = db.get(Setting, key)

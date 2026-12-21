@@ -13,6 +13,7 @@ from telegram.ext import ContextTypes
 from config import Config, Messages
 from utils.logger import log_event
 from utils.keyboards import get_join_channel_keyboard, format_channel_promo
+from utils.execution import telegram_call_if_enabled
 
 
 # ============================================
@@ -35,7 +36,7 @@ async def handle_callback_query(update: Update, context: ContextTypes.DEFAULT_TY
     data = query.data
     
     # Answer the callback query immediately
-    await query.answer()
+    await telegram_call_if_enabled(lambda: query.answer())
     
     # Handle different callback data
     if data == 'about':
@@ -76,11 +77,11 @@ Contact the bot administrator.
 Thank you for using our bot! 🎉
 """
     
-    await query.edit_message_text(
+    await telegram_call_if_enabled(lambda: query.edit_message_text(
         text=about_text,
         parse_mode='HTML',
         reply_markup=get_join_channel_keyboard()
-    )
+    ))
     
     log_event('about_viewed', "User viewed about information", user_id)
 
@@ -98,11 +99,11 @@ async def handle_channel_link_callback(query, user_id: int) -> None:
         query: Callback query object
         user_id: Telegram user ID
     """
-    await query.edit_message_text(
+    await telegram_call_if_enabled(lambda: query.edit_message_text(
         text=format_channel_promo(),
         parse_mode='HTML',
         reply_markup=get_join_channel_keyboard(),
         disable_web_page_preview=True
-    )
+    ))
     
     log_event('channel_link_clicked', "User clicked channel link button", user_id)

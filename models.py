@@ -54,6 +54,7 @@ class Broadcast(Base):
     recurrence_end_at = Column(DateTime(timezone=True), nullable=True)
     next_run_at = Column(DateTime(timezone=True), nullable=True)
     last_run_at = Column(DateTime(timezone=True), nullable=True)
+    resume_current_run = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), default=utcnow)
     updated_at = Column(DateTime(timezone=True), default=utcnow, onupdate=utcnow)
 
@@ -98,3 +99,20 @@ class ServiceHeartbeat(Base):
     state = Column(String(30), nullable=False)
     last_seen = Column(DateTime(timezone=True), nullable=False, default=utcnow)
     details = Column(Text, nullable=True)
+
+
+class BotControlState(Base):
+    __tablename__ = "bot_control_state"
+    id = Column(Integer, primary_key=True, default=1)
+    enabled = Column(Boolean, nullable=False, default=True)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
+    updated_by = Column(String(150), nullable=False, default="system")
+
+
+class BotControlAudit(Base):
+    __tablename__ = "bot_control_audit"
+    id = Column(Integer, primary_key=True)
+    administrator = Column(String(150), nullable=False)
+    previous_state = Column(Boolean, nullable=False)
+    new_state = Column(Boolean, nullable=False)
+    changed_at = Column(DateTime(timezone=True), nullable=False, default=utcnow)
